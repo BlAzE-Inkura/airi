@@ -95,11 +95,11 @@
   writeRaw('settings/hearing/enabled', 'true')
 
   writeJson('onboarding/steps', {
-    welcome: { version: 1, outcome: 'done', at: 0 },
+    'welcome': { version: 1, outcome: 'done', at: 0 },
     'provider-selection': { version: 1, outcome: 'done', at: 0 },
     'provider-configuration': { version: 1, outcome: 'done', at: 0 },
     'model-selection': { version: 1, outcome: 'done', at: 0 },
-    permissions: { version: 1, outcome: 'done', at: 0 },
+    'permissions': { version: 1, outcome: 'done', at: 0 },
   })
 
   if (reset || absent('airi-cards')) {
