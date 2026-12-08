@@ -31,4 +31,4 @@ services:
     container_name: airi-unspeech
     restart: unless-stopped
     ports:
-      - "127.0.0.1:5933:5933"
+      - '127.0.0.1:5933:5933'
