@@ -1,0 +1,98 @@
+# Rendered by the nginx image's envsubst entrypoint. Variables:
+#   AIRI_LISTEN             address:port nginx binds to (default 127.0.0.1:8095)
+#   OPENCLAW_UPSTREAM       OpenClaw gateway base URL, no trailing slash (default http://127.0.0.1:18789)
+#   OPENCLAW_GATEWAY_TOKEN  gateway bearer token, injected into proxied requests (set in the compose env, never in git)
+#   UNSPEECH_UPSTREAM       unspeech relay base URL (default http://127.0.0.1:5933)
+#   ELEVENLABS_API_KEY      optional. When non-empty, /unspeech/ sends Authorization: Bearer <key>.
+#                           unspeech 0.1.20 strips the "Bearer " prefix and sets xi-api-key.
+#                           Empty keeps the browser Authorization header.
+#                           The access log does not record that header. Do not add a log format that does.
+
+# An empty key keeps the client header. A set key replaces it.
+# set in the location runs before the proxy reads this map.
+map $elevenlabs_api_key $unspeech_authorization {
+  "" $http_authorization;
+  default $elevenlabs_bearer;
+}
+
+server {
+  listen ${AIRI_LISTEN};
+  server_name _;
+
+  root /usr/share/nginx/html;
+  index index.html;
+
+  server_tokens off;
+  client_max_body_size 25m;
+
+  gzip on;
+  gzip_vary on;
+  gzip_min_length 1024;
+  gzip_types text/plain text/css application/javascript application/json application/wasm image/svg+xml;
+
+  # --- OpenClaw gateway: OpenAI-compatible chat only -------------------------------------------
+  # The browser calls  <origin>/openclaw/v1/chat/completions  (same origin, so no CORS).
+  # nginx adds the bearer token. Only chat/completions and models are reachable, not the Control UI,
+  # the WebSocket or anything else on the gateway.
+  location ~ ^/openclaw/v1/(chat/completions|models(/.*)?)$ {
+    rewrite ^/openclaw/(.*)$ /$1 break;
+    proxy_pass ${OPENCLAW_UPSTREAM};
+
+    proxy_http_version 1.1;
+    proxy_set_header Host $proxy_host;
+    proxy_set_header Authorization "Bearer ${OPENCLAW_GATEWAY_TOKEN}";
+    proxy_set_header Origin "";
+    proxy_set_header Cookie "";
+    proxy_set_header Connection "";
+
+    # Server-sent events (streamed answers): no buffering, long read timeout.
+    proxy_buffering off;
+    proxy_cache off;
+    gzip off;
+    proxy_read_timeout 600s;
+    proxy_send_timeout 600s;
+  }
+
+  # Anything else under /openclaw/ is refused.
+  location /openclaw/ {
+    return 404;
+  }
+
+  # --- unspeech (ElevenLabs relay) -----------------------------------------------------------------
+  # Speech requests use this relay. The browser key is a placeholder when ELEVENLABS_API_KEY is set.
+  location /unspeech/ {
+    set $elevenlabs_api_key "${ELEVENLABS_API_KEY}";
+    set $elevenlabs_bearer "Bearer ${ELEVENLABS_API_KEY}";
+
+    proxy_pass ${UNSPEECH_UPSTREAM}/;
+    proxy_http_version 1.1;
+    proxy_set_header Host $proxy_host;
+    proxy_set_header Authorization $unspeech_authorization;
+    proxy_set_header Connection "";
+    proxy_buffering off;
+    proxy_read_timeout 120s;
+  }
+
+  # --- static app --------------------------------------------------------------------------------------
+  # try_files sends / to the exact index location, which injects the seed script.
+  location / {
+    try_files $uri $uri/ /index.html;
+  }
+
+  # Hashed build assets can be cached for a long time, the HTML and the service worker must not be.
+  location /assets/ {
+    add_header Cache-Control "public, max-age=31536000, immutable";
+    try_files $uri =404;
+  }
+  location = /index.html {
+    sub_filter '<head>' '<head><script src="/nas-defaults.js"></script>';
+    sub_filter_once on;
+    add_header Cache-Control "no-cache";
+  }
+  location = /nas-defaults.js {
+    add_header Cache-Control "no-cache";
+  }
+  location = /sw.js {
+    add_header Cache-Control "no-cache";
+  }
+}

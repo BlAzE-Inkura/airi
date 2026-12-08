@@ -1,0 +1,36 @@
+# AIRI web stage on the NAS (UGOS Docker > Project > Create, paste this file).
+#
+# Everything binds to 127.0.0.1 only. The phone reaches it through `tailscale serve` (HTTPS, tailnet only),
+# see NAS-SETUP.de.md. Do not publish these ports on the LAN or the internet.
+#
+# Set in the project's environment (UGOS "Umgebungsvariablen") or a .env file next to this file:
+#   OPENCLAW_GATEWAY_TOKEN   gateway token (required, never commit it)
+#   ELEVENLABS_API_KEY       optional ElevenLabs key (never commit it). Empty keeps the browser key.
+#   AIRI_IMAGE               optional, default ghcr.io/blaze-inkura/airi-nas:latest
+
+name: airi
+
+services:
+  airi:
+    image: ${AIRI_IMAGE:-ghcr.io/blaze-inkura/airi-nas:latest}
+    container_name: airi
+    restart: unless-stopped
+    # Host networking so nginx reaches the OpenClaw gateway on 127.0.0.1:18789 however it is published,
+    # and binds only to 127.0.0.1:8095. Port 8095 does not collide with SillyTavern (8000) or OpenClaw (18789).
+    network_mode: host
+    environment:
+      AIRI_LISTEN: 127.0.0.1:8095
+      OPENCLAW_UPSTREAM: http://127.0.0.1:18789
+      OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?set OPENCLAW_GATEWAY_TOKEN}
+      ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
+      UNSPEECH_UPSTREAM: http://127.0.0.1:5933
+    depends_on:
+      - unspeech
+
+  # Own ElevenLabs relay (AIRI talks to ElevenLabs through unspeech; its default relay is a third-party host).
+  unspeech:
+    image: ghcr.io/moeru-ai/unspeech:0.1.20
+    container_name: airi-unspeech
+    restart: unless-stopped
+    ports:
+      - '127.0.0.1:5933:5933'
