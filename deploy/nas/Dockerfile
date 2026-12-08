@@ -6,7 +6,8 @@
 # Differences to apps/stage-web/Dockerfile (upstream):
 #   - skips the docs site and the Histoire UI storybook (not needed on the NAS, saves build time),
 #   - nginx also reverse-proxies /openclaw/v1/ (OpenClaw gateway) and /unspeech/ (ElevenLabs relay),
-#   - the gateway token is injected by nginx at container start, never baked into the image.
+#   - the gateway token and the optional ElevenLabs key are injected by nginx at container start, never baked into the image,
+#   - index.html loads deploy/nas/nas-defaults.js before the app, to seed first-run settings.
 
 FROM node:24.22.1-trixie AS build-stage
 
@@ -42,10 +43,13 @@ COPY --from=build-stage /app/apps/stage-web/dist /usr/share/nginx/html
 # The official nginx image runs envsubst over /etc/nginx/templates/*.template at start
 # and writes the result to /etc/nginx/conf.d/ (only variables that exist in the environment are replaced).
 COPY deploy/nas/nginx/default.conf.template /etc/nginx/templates/default.conf.template
+COPY deploy/nas/nas-defaults.js /usr/share/nginx/html/nas-defaults.js
 
+# ELEVENLABS_API_KEY must exist so envsubst replaces it. Empty keeps the browser Authorization header.
 ENV AIRI_LISTEN=127.0.0.1:8095 \
     OPENCLAW_UPSTREAM=http://127.0.0.1:18789 \
-    UNSPEECH_UPSTREAM=http://127.0.0.1:5933
+    UNSPEECH_UPSTREAM=http://127.0.0.1:5933 \
+    ELEVENLABS_API_KEY=
 
 EXPOSE 8095
 CMD ["nginx", "-g", "daemon off;"]

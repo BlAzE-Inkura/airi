@@ -3,6 +3,17 @@
 #   OPENCLAW_UPSTREAM       OpenClaw gateway base URL, no trailing slash (default http://127.0.0.1:18789)
 #   OPENCLAW_GATEWAY_TOKEN  gateway bearer token, injected into proxied requests (set in the compose env, never in git)
 #   UNSPEECH_UPSTREAM       unspeech relay base URL (default http://127.0.0.1:5933)
+#   ELEVENLABS_API_KEY      optional. When non-empty, /unspeech/ sends Authorization: Bearer <key>.
+#                           unspeech 0.1.20 strips the "Bearer " prefix and sets xi-api-key.
+#                           Empty keeps the browser Authorization header.
+#                           The access log does not record that header. Do not add a log format that does.
+
+# An empty key keeps the client header. A set key replaces it.
+# set in the location runs before the proxy reads this map.
+map $elevenlabs_api_key $unspeech_authorization {
+  "" $http_authorization;
+  default $elevenlabs_bearer;
+}
 
 server {
   listen ${AIRI_LISTEN};
@@ -48,18 +59,22 @@ server {
   }
 
   # --- unspeech (ElevenLabs relay) -----------------------------------------------------------------
-  # The ElevenLabs key is typed into AIRI by David; the browser sends it as bearer to this relay,
-  # which forwards it to api.elevenlabs.io. AIRI's default relay is a third-party host, this is our own.
+  # Speech requests use this relay. The browser key is a placeholder when ELEVENLABS_API_KEY is set.
   location /unspeech/ {
+    set $elevenlabs_api_key "${ELEVENLABS_API_KEY}";
+    set $elevenlabs_bearer "Bearer ${ELEVENLABS_API_KEY}";
+
     proxy_pass ${UNSPEECH_UPSTREAM}/;
     proxy_http_version 1.1;
     proxy_set_header Host $proxy_host;
+    proxy_set_header Authorization $unspeech_authorization;
     proxy_set_header Connection "";
     proxy_buffering off;
     proxy_read_timeout 120s;
   }
 
   # --- static app --------------------------------------------------------------------------------------
+  # try_files sends / to the exact index location, which injects the seed script.
   location / {
     try_files $uri $uri/ /index.html;
   }
@@ -70,6 +85,11 @@ server {
     try_files $uri =404;
   }
   location = /index.html {
+    sub_filter '<head>' '<head><script src="/nas-defaults.js"></script>';
+    sub_filter_once on;
+    add_header Cache-Control "no-cache";
+  }
+  location = /nas-defaults.js {
     add_header Cache-Control "no-cache";
   }
   location = /sw.js {

@@ -10,6 +10,8 @@ Handy-Browser ──HTTPS (Tailscale Serve, :8443)──► nginx im airi-Contai
 ```
 
 - Der OpenClaw-Token liegt **nur** im Container auf dem NAS. Der Browser sieht ihn nie.
+- Der ElevenLabs-Key kann ebenfalls nur im Container liegen (`ELEVENLABS_API_KEY`). nginx setzt dann `Authorization: Bearer <key>` auf `/unspeech/`. unspeech 0.1.20 schneidet `Bearer ` ab und sendet den Rest als `xi-api-key`. Ist die Variable leer, geht der Key aus dem Browser unverändert durch.
+- Beim ersten Öffnen schreibt `/nas-defaults.js` die Einstellungen, aber nur für Schlüssel, die in `localStorage` noch fehlen. `?reset-nas-defaults=1` schreibt sie neu.
 - Alles bindet an `127.0.0.1`. Von außen erreichbar ist es nur über Tailscale Serve (nur dein Tailnet, **kein** Funnel).
 - Port **8095** (belegt sind 8000 SillyTavern und 18789 OpenClaw). Der OpenClaw-Container wird nicht angefasst.
 
@@ -29,8 +31,13 @@ Handy-Browser ──HTTPS (Tailscale Serve, :8443)──► nginx im airi-Contai
    ersetzen durch
    `OPENCLAW_GATEWAY_TOKEN: "DEIN_TOKEN"`
    Den Token tippst du selbst ein (derselbe wie in deiner Voice-App). Nicht aus dem OpenClaw-Projekt auslesen, nicht in Chat oder Git schreiben. Der Text bleibt nur auf dem NAS.
-4. Starten. Beim ersten Mal werden die zwei Images gezogen (`airi-nas` und `unspeech`).
-5. Test auf dem NAS (Terminal des Containers `airi` in UGOS): `wget -qO- http://127.0.0.1:8095/ | head -c 200` zeigt HTML.
+4. Optional, ElevenLabs-Key auf dem NAS: die Zeile
+   `ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}`
+   ersetzen durch
+   `ELEVENLABS_API_KEY: "DEIN_ELEVENLABS_KEY"`
+   oder die Variable in UGOS unter Umgebungsvariablen setzen. Leer lassen, wenn der Key im Browser bleiben soll. Den Key nicht in Chat oder Git schreiben.
+5. Starten. Beim ersten Mal werden die zwei Images gezogen (`airi-nas` und `unspeech`).
+6. Test auf dem NAS (Terminal des Containers `airi` in UGOS): `wget -qO- http://127.0.0.1:8095/ | head -c 200` zeigt HTML. Im HTML steht `nas-defaults.js`.
    Gateway-Test: `wget -qO- --header='Content-Type: application/json' --post-data='{"model":"openclaw/default","messages":[{"role":"user","content":"Hi"}]}' http://127.0.0.1:8095/openclaw/v1/chat/completions`. Es sollte eine Antwort kommen. Bei 401 stimmt der Token nicht, bei „connection refused“ erreicht der Container das Gateway nicht (siehe Fehlersuche).
 
 Wichtig: **Das openclaw-Projekt nicht neu starten oder verändern.** Es wird nur von außen angesprochen.
@@ -51,36 +58,29 @@ Risiken dabei:
 - Jeder, der in deinem Tailnet Port 8443 erreicht, kann über AIRI mit dem Token des Gateways chatten (der Token steckt serverseitig drin). Im Tailnet sollten also nur deine eigenen Geräte sein, oder du beschränkst es in den Tailscale-ACLs.
 - Funktioniert Serve auf dem NAS nicht, ist die Notlösung nur zum Testen: In Chrome auf Android `chrome://flags/#unsafely-treat-insecure-origin-as-secure` mit `http://100.64.141.123:8095` eintragen. Dafür müsste man den Port aber an die Tailscale-IP binden. Das ist nicht der Standard.
 
-## 4. AIRI einrichten (im Browser)
+## 4. AIRI auf dem Handy (ohne Tippen)
 
-Öffne die Adresse oben. Die Einstellungen liegen in den Providern.
+Öffne die Adresse oben. Hat das Handy AIRI noch nie gespeichert, setzt die Seite Chat, Stimme, Spracheingabe, die Figur und den Abschluss des Einrichtungsdialogs.
 
-**Chat-Gehirn: OpenClaw**
-- Provider **OpenAI Compatible**
-- Base URL: `https://dxp4800plus-1.tail39cab2.ts.net:8443/openclaw/v1/` (voll ausgeschrieben, mit `https://` und Schrägstrich am Ende. Eine relative Adresse wie `/openclaw/v1` geht nicht, AIRI baut daraus eine URL und bricht sonst ab)
-- API Key: irgendein Text, z. B. `airi`. Der Wert ist egal, nginx ersetzt ihn durch den echten Token.
-- Modell: `openclaw/default` (dein Standard-Agent). Ein bestimmter Agent: `openclaw/<agentId>`. Die Liste kommt auch von `/v1/models`.
-- Danach in den Modulen (Consciousness) diesen Provider und das Modell auswählen.
+Hat das Handy die alte Seite schon geöffnet, sind die Schlüssel schon da. Dann einmal
+`https://dxp4800plus-1.tail39cab2.ts.net:8443/?reset-nas-defaults=1`
+öffnen. Das schreibt die NAS-Werte neu und nimmt den Parameter danach aus der Adresse. Andere Figuren in `airi-cards` bleiben. Die Figur `nas-linara` wird ersetzt und ausgewählt.
 
-**Stimme: ElevenLabs**
-- Provider **ElevenLabs**
-- Base URL: `https://dxp4800plus-1.tail39cab2.ts.net:8443/unspeech/v1/` (eigenes Relay statt des fremden Standard-Relays)
-- API Key: **deinen ElevenLabs-Key tippst du selbst hier ein**. Er wird nur im Browser gespeichert und geht über dein NAS direkt zu ElevenLabs.
-- Danach im Modul **Speech** diesen Provider, ein Modell und eine Stimme wählen.
+Gesetzt wird:
 
-**Spracheingabe**
-- Am einfachsten der Web-Speech-Provider des Browsers (Chrome auf Android). Alternativ ein OpenAI-kompatibler Transkriptions-Provider.
-- Mikrofon-Freigabe im Browser bestätigen (geht nur über die HTTPS-Adresse).
+- Chat: OpenAI Compatible, Base URL `https://dxp4800plus-1.tail39cab2.ts.net:8443/openclaw/v1/` (absolut, mit Schrägstrich), API-Key `nas-proxy`, Modell `openclaw/main`. nginx ersetzt `nas-proxy` durch den Gateway-Token.
+- Stimme: ElevenLabs, Base URL `…/unspeech/v1/`, API-Key `nas-proxy`, Modell `eleven_flash_v2_5`, Stimme Alice (`Xb7hH8MSUJpSbSDYk0k2`). Liegt `ELEVENLABS_API_KEY` im Container, ersetzt nginx `nas-proxy`. Sonst musst du den echten Key in AIRI eintragen.
+- Spracheingabe: Web Speech API des Browsers, Sprache `de-DE`. Die Mikrofon-Freigabe kommt beim ersten Sprechen (nur über HTTPS).
+- Figur: System-Prompt `Du bist Linara. Antworte kurz, natürlich und gesprochen auf Deutsch.` Beschreibung und Persönlichkeit bleiben leer, damit AIRI nicht zusätzlich den langen Iru-Text schickt. Avatar bleibt das mitgelieferte Live2D-Modell.
+- Einrichtungsdialog: die Schritte welcome, provider-selection, provider-configuration, model-selection und permissions gelten als erledigt.
 
-**Avatar**
-- Unter Modelle ein eigenes `.vrm` (3D) oder Live2D-Modell hochladen, z. B. eine Linara aus VRoid Studio. Es wird im Browser des Geräts gespeichert, also pro Gerät einmal.
-
-**Persönlichkeit:** AIRI schickt seine eigene Charakter-Beschreibung als System-Prompt mit. Dein OpenClaw-Agent hat zusätzlich seine eigene. Damit es nur eine Persönlichkeit gibt, in AIRI die Beschreibung der Figur möglichst kurz halten oder durch „Du bist Linara, antworte kurz“ ersetzen.
+**Sprache der Oberfläche:** Deutsch gibt es in dieser AIRI-Version nicht. Vorhanden sind en, es, fr, ja, ko, ru, th, vi, zh-Hans und zh-Hant. Die Oberfläche bleibt deshalb Englisch, bzw. die Sprache, die der Browser auf eine dieser Sprachen abbildet. `settings/language` wird nicht gesetzt.
 
 ## Fehlersuche
 
 - **Seite lädt nicht über HTTPS:** `tailscale serve status` prüfen, Handy muss im Tailnet sein.
 - **502 bei `/openclaw/...`:** Der Container erreicht das Gateway nicht. Läuft OpenClaw nur an einer bestimmten Adresse, `OPENCLAW_UPSTREAM` in der Compose anpassen, z. B. auf `http://100.64.141.123:18789`.
 - **401 vom Gateway:** Token in der Compose falsch.
-- **Keine Stimme:** Browser-Konsole zeigt meist 401 von ElevenLabs (Key) oder einen falschen Relay-Pfad (Base URL muss auf `/unspeech/v1/` enden).
+- **Keine Stimme:** `ELEVENLABS_API_KEY` im Container prüfen, oder den Key in AIRI eintragen, wenn die Variable leer ist. 401 kommt von ElevenLabs. Die Base URL muss auf `/unspeech/v1/` enden.
+- **Alte Einstellungen bleiben:** einmal `?reset-nas-defaults=1` an die Adresse hängen.
 - **Neue Version holen:** Im Fork Workflow laufen lassen, danach in UGOS das Projekt `airi` neu aufbauen bzw. das Image neu ziehen. Das openclaw-Projekt bleibt dabei unberührt.
