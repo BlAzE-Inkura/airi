@@ -127,17 +127,12 @@
       extensions: {
         airi: {
           contextWindow: -1,
-          defaultAvatarModelId: 'default-live2d-avatar-model',
+          defaultAvatarModelId: 'default-vrm-linara-avatar-model',
           avatarModels: [{
-            id: 'default-live2d-avatar-model',
-            displayModelId: 'preset-live2d-1',
-            type: 'live2d',
-            config: {
-              controls: {
-                disabledExpressions: [],
-                disabledMotions: [],
-              },
-            },
+            id: 'default-vrm-linara-avatar-model',
+            displayModelId: 'preset-vrm-linara',
+            type: 'vrm',
+            config: {},
           }],
           modules: {
             consciousness: { provider: '', model: '' },

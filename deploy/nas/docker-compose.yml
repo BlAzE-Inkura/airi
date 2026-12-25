@@ -24,6 +24,9 @@ services:
       OPENCLAW_GATEWAY_TOKEN: ${OPENCLAW_GATEWAY_TOKEN:?set OPENCLAW_GATEWAY_TOKEN}
       ELEVENLABS_API_KEY: ${ELEVENLABS_API_KEY:-}
       UNSPEECH_UPSTREAM: http://127.0.0.1:5933
+    # Private models that must not be baked into the image (Linara VRM). Read-only.
+    volumes:
+      - /volume1/docker/airi/models:/usr/share/nginx/models:ro
     depends_on:
       - unspeech
 

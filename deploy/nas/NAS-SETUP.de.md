@@ -84,3 +84,11 @@ Gesetzt wird:
 - **Keine Stimme:** `ELEVENLABS_API_KEY` im Container prüfen, oder den Key in AIRI eintragen, wenn die Variable leer ist. 401 kommt von ElevenLabs. Die Base URL muss auf `/unspeech/v1/` enden.
 - **Alte Einstellungen bleiben:** einmal `?reset-nas-defaults=1` an die Adresse hängen.
 - **Neue Version holen:** Im Fork Workflow laufen lassen, danach in UGOS das Projekt `airi` neu aufbauen bzw. das Image neu ziehen. Das openclaw-Projekt bleibt dabei unberührt.
+
+## Linara als 3D-Modell (VRM)
+
+- Die VRM-Datei darf nicht weitergegeben werden. Sie liegt deshalb nicht im Image, sondern nur auf dem NAS unter `/volume1/docker/airi/models/linara.vrm`.
+- Die Compose des Projekts `airi` bindet diesen Ordner schreibgeschützt ein: `/volume1/docker/airi/models:/usr/share/nginx/models:ro`.
+- nginx liefert nur `/models/linara.vrm` aus, alles andere unter `/models/` ist 404.
+- Das Preset `preset-vrm-linara` zeigt auf `/models/linara.vrm`. Die Karte `nas-linara` nutzt es als VRM.
+- Geräte, die AIRI schon geöffnet haben, übernehmen das erst nach einmaligem Öffnen von `?reset-nas-defaults=1`.

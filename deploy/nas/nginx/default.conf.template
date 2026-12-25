@@ -73,6 +73,19 @@ server {
     proxy_read_timeout 120s;
   }
 
+  # --- private NAS-local models -------------------------------------------------------------------------
+  # Linara's VRM must not be redistributed, so it is not in the image. The compose file bind-mounts the NAS
+  # folder /volume1/docker/airi/models read-only at /usr/share/nginx/models. Only this one file is served.
+  location = /models/linara.vrm {
+    alias /usr/share/nginx/models/linara.vrm;
+    default_type model/gltf-binary;
+    add_header Cache-Control "no-cache";
+    gzip off;
+  }
+  location /models/ {
+    return 404;
+  }
+
   # --- static app --------------------------------------------------------------------------------------
   # try_files sends / to the exact index location, which injects the seed script.
   location / {
